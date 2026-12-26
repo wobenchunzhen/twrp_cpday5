@@ -16,7 +16,7 @@ MediaTek MT6768/MT6769（k69v1_64）· Android 11 · A/B + Virtual A/B · **reco
 | adb | ✅ 正常（`adb shell` 为 root） |
 | 亮度 | ✅ `/sys/class/leds/lcd-backlight/brightness`，max 255，默认 128 |
 | 屏幕 | ✅ 720×1560 @320dpi，`portrait_hdpi` 主题；顶部挖孔处已做「隐藏刘海」处理（见下） |
-| MTP | ❌ 不可用（`E:[MTP] Failed to start usb driver!`，adb 正常） |
+| MTP | ✅ 可用（Windows 识别为便携设备 `CPDAY5`，可浏览 `/data/media/0`；启动日志那行 `E:[MTP] Failed to start usb driver!` 是首次打开 `/dev/mtp_usb` 冲突的假报警，0.8s 后自动重试成功） |
 | data 解密 | ⛔ 未启用（`TW_INCLUDE_CRYPTO := false`，TWRP 里 data 不解密） |
 
 ## 设备信息
@@ -116,7 +116,7 @@ fastboot reboot recovery
 
 ## 已知限制 / 待办
 
-- [ ] MTP 不可用（`TW_EXCLUDE_DEFAULT_USB_INIT := true` 用的是设备树自带 `init.recovery.usb.rc`），adb / sideload 正常
+- [x] MTP 可用（沿用的 `init.recovery.usb.rc` 里 `mtp.gs0` 走 /dev/mtp_usb 节点）
 - [ ] FBE 解密未做（`TW_INCLUDE_CRYPTO := false`）——本阶段只求能启动 / 能挂 super / 能备份
 - [ ] 后续接 GSI（阶段 4）：刷 GSI 前需把 `boot_a` 换回 stock `boot_a.bin`（或按 GSI 要求处理）
 
