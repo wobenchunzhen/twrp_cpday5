@@ -99,23 +99,33 @@ print("patched", p)
 PYEOF
 grep -n -B1 -A1 twrpfastboot vendor/twrp/config/BoardConfigTWRP.mk
 
-echo "== patching portrait_hdpi ui.xml: opaque black status bar strip (hide punch hole) =="
-# TWRP 3.7 portrait_hdpi theme draws a translucent strip (#00000030) at the top as the
-# status bar background. The 720x1560 panel has a punch hole in the top centre, which
-# shows through that strip. Make the strip opaque black so the hole blends in.
+echo "== patching portrait_hdpi ui.xml: black band over punch hole, status row sunk below it =="
+# 720x1560 panel has a punch hole at the top centre (screen y ~20..70 px, theme units ~25..86).
+# TWRP theme scaling here: x*0.667, y*0.8125. Plan:
+#   - status strip: 72 -> 96 (theme units, = 78 px) and opaque black -> hole blends into the band
+#   - status text row sunk below the band via status_centeralign_header_y (TW_STATUS_ICONS_ALIGN := center)
+#   - page title/subtitle nudged down so they do not collide with the sunk row (header_height unchanged)
 python3 - <<'PYEOF'
 p = "bootable/recovery/gui/theme/portrait_hdpi/ui.xml"
 s = open(p, encoding="utf-8").read()
-old = '<fill color="#00000030">'
-new = '<fill color="#000000">'
-n = s.count(old)
-if n != 1:
-    raise SystemExit(f"status bar fill pattern count = {n}, expected 1")
-s = s.replace(old, new, 1)
+
+def sub1(old, new):
+    global s
+    n = s.count(old)
+    if n != 1:
+        raise SystemExit(f"ui.xml patch: pattern count {n} != 1 for {old!r}")
+    s = s.replace(old, new, 1)
+
+sub1('<variable name="status_height" value="72"/>', '<variable name="status_height" value="96"/>')
+sub1('<fill color="#00000030">', '<fill color="#000000">')
+sub1('<variable name="status_centeralign_header_y" value="15"/>', '<variable name="status_centeralign_header_y" value="84"/>')
+sub1('<variable name="row3_header_y" value="90"/>', '<variable name="row3_header_y" value="108"/>')
+sub1('<variable name="row4_header_y" value="168"/>', '<variable name="row4_header_y" value="184"/>')
+
 open(p, "w", encoding="utf-8").write(s)
 print("patched", p)
 PYEOF
-grep -n 'fill color="#000000"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
+grep -n -E 'name="status_height"|name="status_centeralign_header_y"|name="row3_header_y"|name="row4_header_y"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
 
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh

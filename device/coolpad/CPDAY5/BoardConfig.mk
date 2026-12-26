@@ -116,10 +116,11 @@ TW_DEFAULT_LANGUAGE := zh_CN
 TW_EXTRA_LANGUAGES := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
 
-# 状态栏：720x1560 屏顶部正中有挖孔（x≈360），默认时钟画在正中被孔遮住。
-# 照 CPDAY3 的 proven 写法：图标垂直居中 + 时钟右移（1080 基准坐标 630 → 720 屏 420px）避开孔位。
+# 状态栏：720x1560 屏顶部正中有挖孔（屏坐标 x≈360、y≈20..70，theme 单位 25..86）。
+# 方案（用户 23:07 要求）：不挪时钟；顶部做成一条纯黑宔住挖孔（“隐藏刘海”），
+# 整个状态栏文字下沉到黑条下面。ui.xml 里的具体数值在 ci/build.sh 里改（status_height 72->96、
+# status_centeralign_header_y 15->84、row3_header_y 90->108、row4_header_y 168->184）。
 TW_STATUS_ICONS_ALIGN := center
-TW_CUSTOM_CLOCK_POS := 630
 
 TW_INCLUDE_LOGICAL := true
 TW_INCLUDE_REPACKTOOLS := true
