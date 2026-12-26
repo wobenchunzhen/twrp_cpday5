@@ -116,6 +116,11 @@ TW_DEFAULT_LANGUAGE := zh_CN
 TW_EXTRA_LANGUAGES := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
 
+# 状态栏：720x1560 屏顶部正中有挖孔（x≈360），默认时钟画在正中被孔遮住。
+# 照 CPDAY3 的 proven 写法：图标垂直居中 + 时钟右移（1080 基准坐标 630 → 720 屏 420px）避开孔位。
+TW_STATUS_ICONS_ALIGN := center
+TW_CUSTOM_CLOCK_POS := 630
+
 TW_INCLUDE_LOGICAL := true
 TW_INCLUDE_REPACKTOOLS := true
 TW_INCLUDE_RESETPROP := true

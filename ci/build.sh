@@ -99,6 +99,24 @@ print("patched", p)
 PYEOF
 grep -n -B1 -A1 twrpfastboot vendor/twrp/config/BoardConfigTWRP.mk
 
+echo "== patching portrait_hdpi ui.xml: opaque black status bar strip (hide punch hole) =="
+# TWRP 3.7 portrait_hdpi theme draws a translucent strip (#00000030) at the top as the
+# status bar background. The 720x1560 panel has a punch hole in the top centre, which
+# shows through that strip. Make the strip opaque black so the hole blends in.
+python3 - <<'PYEOF'
+p = "bootable/recovery/gui/theme/portrait_hdpi/ui.xml"
+s = open(p, encoding="utf-8").read()
+old = '<fill color="#00000030">'
+new = '<fill color="#000000">'
+n = s.count(old)
+if n != 1:
+    raise SystemExit(f"status bar fill pattern count = {n}, expected 1")
+s = s.replace(old, new, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("patched", p)
+PYEOF
+grep -n 'fill color="#000000"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
+
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh
 lunch twrp_CPDAY5-eng
