@@ -108,8 +108,10 @@ TARGET_SCREEN_HEIGHT := 1560
 TARGET_SCREEN_DENSITY := 320
 TW_THEME := portrait_hdpi
 TW_BRIGHTNESS_PATH := "/sys/class/leds/lcd-backlight/brightness"
-TW_MAX_BRIGHTNESS := 2047
-TW_DEFAULT_BRIGHTNESS := 1023
+# 实测（Magisk root，2026-12-26 22:47）：/sys/class/leds/lcd-backlight/max_brightness = 255
+# （CPDAY3 是 2047，本机不是）→ max 255，默认取一半 128
+TW_MAX_BRIGHTNESS := 255
+TW_DEFAULT_BRIGHTNESS := 128
 TW_DEFAULT_LANGUAGE := zh_CN
 TW_EXTRA_LANGUAGES := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
