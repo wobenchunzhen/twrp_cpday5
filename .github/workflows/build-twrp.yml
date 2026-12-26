@@ -21,10 +21,26 @@ jobs:
 
       - name: Build (Ubuntu 20.04 container)
         run: |
+          set -e
+          IMAGE=""
+          for cand in public.ecr.aws/docker/library/ubuntu:20.04 docker.io/library/ubuntu:20.04; do
+            echo ":: trying $cand"
+            for attempt in 1 2 3; do
+              if docker pull "$cand"; then IMAGE="$cand"; break; fi
+              echo "pull attempt $attempt failed for $cand"
+              sleep 5
+            done
+            if [ -n "$IMAGE" ]; then break; fi
+          done
+          if [ -z "$IMAGE" ]; then
+            echo "ERROR: could not pull ubuntu:20.04 from any registry (ECR Public limit / Docker Hub limit)"
+            exit 1
+          fi
+          echo "using image: $IMAGE"
           docker run --rm \
             -v "$GITHUB_WORKSPACE":/workspace \
             -w /workspace \
-            public.ecr.aws/docker/library/ubuntu:20.04 \
+            "$IMAGE" \
             bash /workspace/ci/build.sh
 
       - name: Upload boot.img
