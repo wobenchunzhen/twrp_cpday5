@@ -99,7 +99,7 @@ print("patched", p)
 PYEOF
 grep -n -B1 -A1 twrpfastboot vendor/twrp/config/BoardConfigTWRP.mk
 
-echo "== patching portrait_hdpi ui.xml: black band over punch hole, status row sunk below it =="
+echo "== patching portrait_hdpi ui.xml: black band over punch hole, status row sunk, logo aligned =="
 # 720x1560 panel has a punch hole at the top centre (screen y ~20..70 px, theme units ~25..86).
 # TWRP theme scaling here: x*0.667, y*0.8125. Plan:
 #   - status strip: 72 -> 96 (theme units, = 78 px) and opaque black -> hole blends into the band
@@ -122,10 +122,23 @@ sub1('<variable name="status_centeralign_header_y" value="15"/>', '<variable nam
 sub1('<variable name="row3_header_y" value="90"/>', '<variable name="row3_header_y" value="128"/>')
 sub1('<variable name="row4_header_y" value="168"/>', '<variable name="row4_header_y" value="184"/>')
 
+# Sink the TWRP logo so it visually centres on the title + version text block, clear of
+# the status text row. logo.png is 184x256 with transparent padding: the visible circle
+# is (36..148, 108..220), drawn at uniform 0.6667x (retainaspect) -> 74.7 px diameter.
+# At y=0 the circle sits on screen rows 72..147 and collides with the status text (83..103).
+# y 0 -> 46 shifts it +37.4 px: circle rows 109..184, centre 146.8 == text block centre
+# (title 115..142, version 158..178 -> 146.5), gap 6.4 px below the status row.
+# Two copies in the page template: busy <image> and home <button>.
+sub1('<image resource="logo"/>\n\t\t\t\t<placement x="0" y="0"/>',
+     '<image resource="logo"/>\n\t\t\t\t<placement x="0" y="46"/>')
+sub1('<placement x="0" y="0"/>\n\t\t\t\t<image resource="logo"/>',
+     '<placement x="0" y="46"/>\n\t\t\t\t<image resource="logo"/>')
+
 open(p, "w", encoding="utf-8").write(s)
 print("patched", p)
 PYEOF
 grep -n -E 'name="status_height"|name="status_centeralign_header_y"|name="row3_header_y"|name="row4_header_y"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
+grep -n -A1 'image resource="logo"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
 
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh

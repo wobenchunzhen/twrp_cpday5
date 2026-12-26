@@ -119,7 +119,8 @@ TW_INPUT_BLACKLIST := "hbtp_vm"
 # 状态栏：720x1560 屏顶部正中有挖孔（屏坐标 x≈360、y≈20..70，theme 单位 25..86）。
 # 方案（用户 23:07 要求）：不挪时钟；顶部做成一条纯黑宔住挖孔（“隐藏刘海”），
 # 整个状态栏文字下沉到黑条下面。ui.xml 里的具体数值在 ci/build.sh 里改（status_height 72->96、
-# status_centeralign_header_y 15->92、row3_header_y 90->128、row4_header_y 168->184）。
+# status_centeralign_header_y 15->92、row3_header_y 90->128、row4_header_y 168->184）；
+# logo 图标则在 ui.xml 里两处 placement 的 y 0->46（可见圆心落到标题+版本文字块中心，离状态栏 6px）。
 TW_STATUS_ICONS_ALIGN := center
 
 TW_INCLUDE_LOGICAL := true
