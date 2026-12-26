@@ -118,15 +118,19 @@ def sub1(old, new):
 
 sub1('<variable name="status_height" value="72"/>', '<variable name="status_height" value="96"/>')
 sub1('<fill color="#00000030">', '<fill color="#000000">')
-sub1('<variable name="status_centeralign_header_y" value="15"/>', '<variable name="status_centeralign_header_y" value="92"/>')
+sub1('<variable name="status_centeralign_header_y" value="15"/>', '<variable name="status_centeralign_header_y" value="118"/>')
 
 # Second pass (user mock-up, 2026-12-27): the block under the status row (logo, title,
 # version) sat too close to it; measured off the mock-up (scaled 1071 -> 720, status row
 # unchanged): the block moves down 38 px (47 theme units) and the blue header grows from
 # 256 to 310 units (208 -> 251.9 px) to hold it with the same margin under the block.
 # After this pass: status ink 83..103, block 147..221, header bottom 252.
-sub1('<variable name="row3_header_y" value="90"/>', '<variable name="row3_header_y" value="175"/>')
-sub1('<variable name="row4_header_y" value="168"/>', '<variable name="row4_header_y" value="231"/>')
+# Third pass (2026-12-27, user-approved equal-gap mock-up): inside the 173 px blue header
+# the status ink (25 px) and the title block (75 px) leave 73 px for three gaps ->
+# 24 + 24 + 25 px. status_centeralign_header_y 92 -> 118 (+21 px ink top = 102),
+# row3/row4_header_y 175/231 -> 180/236 and logo y 93 -> 97 (+4 px block top = 151).
+sub1('<variable name="row3_header_y" value="90"/>', '<variable name="row3_header_y" value="180"/>')
+sub1('<variable name="row4_header_y" value="168"/>', '<variable name="row4_header_y" value="236"/>')
 sub1('<variable name="header_height" value="256"/>', '<variable name="header_height" value="310"/>')
 
 # Sink the TWRP logo so it visually centres on the title + version text block, clear of
@@ -135,17 +139,47 @@ sub1('<variable name="header_height" value="256"/>', '<variable name="header_hei
 # At y=0 the circle sits on screen rows 72..147 and collides with the status text (83..103).
 # y 0 -> 93 shifts it +75.6 px: circle rows 147..221, centre 184 == text block centre
 # (title 153..180, version 196..216 -> 184.5), 44 px below the status row.
+# Third pass: y 93 -> 97 (+3.3 px) so the block top lands at 151, 24 px under the status ink.
 # Two copies in the page template: busy <image> and home <button>.
 sub1('<image resource="logo"/>\n\t\t\t\t<placement x="0" y="0"/>',
-     '<image resource="logo"/>\n\t\t\t\t<placement x="0" y="93"/>')
+     '<image resource="logo"/>\n\t\t\t\t<placement x="0" y="97"/>')
 sub1('<placement x="0" y="0"/>\n\t\t\t\t<image resource="logo"/>',
-     '<placement x="0" y="93"/>\n\t\t\t\t<image resource="logo"/>')
+     '<placement x="0" y="97"/>\n\t\t\t\t<image resource="logo"/>')
 
 open(p, "w", encoding="utf-8").write(s)
 print("patched", p)
 PYEOF
 grep -n -E 'name="status_height"|name="status_centeralign_header_y"|name="row3_header_y"|name="row4_header_y"|name="header_height"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
 grep -n -A1 'image resource="logo"' bootable/recovery/gui/theme/portrait_hdpi/ui.xml
+
+echo "== patching common portrait.xml: main menu tile rows to equal gaps =="
+# The main menu page is main2 in gui/theme/common/portrait.xml; its four button rows use
+# the shared variables row2a_y / row8_y / row13a_y / row19_y (other pages use them too,
+# so their values in ui.xml stay untouched). Replace the 8 placements only inside the
+# main2 <page> block with literals. Scale: px = unit * 0.8125 + 26 (measured on device).
+# Target tile tops 347 / 624 / 901 / 1178 px -> units 395 / 736 / 1077 / 1418, giving
+# 96 / 95 / 95 / 95 / 96 px gaps between header bottom (251), the 182 px tiles and nav (1456).
+python3 - <<'PYEOF'
+p = "bootable/recovery/gui/theme/common/portrait.xml"
+s = open(p, encoding="utf-8").read()
+
+page_start = s.index('<page name="main2">')
+page_end = s.index('</page>', page_start)
+block = s[page_start:page_end]
+
+for old, new in (("%row2a_y%", "395"), ("%row8_y%", "736"),
+                 ("%row13a_y%", "1077"), ("%row19_y%", "1418")):
+    pat = 'y="%s"' % old
+    n = block.count(pat)
+    if n != 2:
+        raise SystemExit(f"portrait.xml main2 patch: {pat} count {n} != 2")
+    block = block.replace(pat, 'y="%s"' % new)
+
+s = s[:page_start] + block + s[page_end:]
+open(p, "w", encoding="utf-8").write(s)
+print("patched", p)
+PYEOF
+grep -n -E 'y="(395|736|1077|1418)"' bootable/recovery/gui/theme/common/portrait.xml
 
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh
