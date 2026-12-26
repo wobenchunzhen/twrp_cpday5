@@ -47,7 +47,9 @@ BOARD_KERNEL_OFFSET := 0x00080000
 BOARD_RAMDISK_OFFSET := 0x07c80000
 BOARD_KERNEL_TAGS_OFFSET := 0x0bc80000
 BOARD_DTB_OFFSET := 0x0bc80000
-BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2 buildvariant=user ro.verified.status=verified droi.magic=26F0E19A8E08DB6B060003967FC0B0E9
+BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2 ro.verified.status=verified droi.magic=26F0E19A8E08DB6B060003967FC0B0E9
+# NOTE: stock cmdline 末尾的 buildvariant=user 不写进这里——build 系统会自动追加
+#       buildvariant=$(TARGET_BUILD_VARIANT)（CPDAY3 / p80pro 参考树同样没写）。
 # NOTE: 千万不要加 androidboot.selinux=permissive —— CPDAY3 实测 stock 内核去掉
 #       security_setenforce(false) 会在 init 阶段 fatal reboot（SELinux 必须保持 enforcing）。
 
