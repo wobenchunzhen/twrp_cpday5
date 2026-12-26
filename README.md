@@ -1,98 +1,130 @@
-# TWRP 11 移植骨架 — Coolpad CPDAY5（酷派 X60 / k69v1_64 / MT6768）
+# TWRP 11 设备树 — Coolpad X60（CPDAY5）
 
-> 2026-12-26 准备稿。此机型社区**没有任何现成设备树**（GitHub 搜 CPDAY5 为 0 结果），
-> 本目录按**同芯片/同平台/同品牌**的 3 个参考树拼装而成，所有"待确认"项等 BROM 全分区
-> 备份拿到 `boot_a` / `vendor_boot_a` 后再填实。
+[![Build TWRP boot image (CPDAY5)](https://github.com/wobenchunzhen/twrp_cpday5/actions/workflows/build-twrp.yml/badge.svg)](https://github.com/wobenchunzhen/twrp_cpday5/actions/workflows/build-twrp.yml)
 
-## 1. 本机实况（ADB + fastboot 已读到的）
+酷派 X60（CPDAY5）的 **TWRP 3.7.0_11-0** 设备树 + GitHub Actions 云编译。
+MediaTek MT6768/MT6769（k69v1_64）· Android 11 · A/B + Virtual A/B · **recovery-as-boot**（无独立 recovery 分区，TWRP 刷进 `boot_a`）。
+
+## 当前状态
+
+| 项目 | 状态 |
+|---|---|
+| 编译 | ✅ GitHub Actions 云编译通过（ubuntu-22.04 runner + ubuntu:20.04 容器，约 43 分钟） |
+| 启动 | ✅ `fastboot flash boot_a boot.img` → `fastboot reboot recovery` → TWRP 3.7.0_11-0（slot a） |
+| 触摸 | ✅ 正常（`mtk-tpd` / `mtk-kpd` / `ACCDET`；`TW_INPUT_BLACKLIST := "hbtp_vm"`） |
+| 挂载 | ✅ `/system_root`、`/vendor`、`/product` 可挂载（super 逻辑分区） |
+| adb | ✅ 正常（`adb shell` 为 root） |
+| 亮度 | ✅ `/sys/class/leds/lcd-backlight/brightness`，max 255，默认 128 |
+| 屏幕 | ✅ 720×1560 @320dpi，`portrait_hdpi` 主题；顶部挖孔处已做「隐藏刘海」处理（见下） |
+| MTP | ❌ 不可用（`E:[MTP] Failed to start usb driver!`，adb 正常） |
+| data 解密 | ⛔ 未启用（`TW_INCLUDE_CRYPTO := false`，TWRP 里 data 不解密） |
+
+## 设备信息
 
 | 项 | 值 |
-| --- | --- |
+|---|---|
 | 型号 / 代号 | CPDAY5（酷派 X60），brand coolpad |
-| 平台 | mt6768（MT6769 族，k69v1_64），kernel 4.14.186 |
-| Android | 11（RP1A.200720.011，build 2025-06-04） |
-| 分区方案 | A/B + Virtual A/B，dynamic partitions（super 8 GiB） |
-| 活动槽 | `_a`（`ro.boot.slot_suffix=_a`），slot b 只有 58MB 的 system_b 占位（VAB snapshot） |
-| 逻辑分区 | `main_a` 组：product_a(188MB) → vendor_a(402MB) → system_a(3.84GB)；组名 main_a / main_b |
-| 关键 KV | `ro.boot.force_normal_boot=1`（→ recovery-as-boot 体系）；`ro.boot.dtb_idx=0`；`ro.boot.avb_version=1.1` |
-| 屏幕 | 720×1560，density 320 |
-| 分区（by-name） | boot_a/b(32MB)、vendor_boot_a/b(64MB)、dtbo_a/b(8MB)、vbmeta*、super(8GB)、userdata(~224GB)、md_udc(23MB)、metadata、protect1/2、nvdata、nvcfg、nvram、proinfo、frp、misc、para、logo、expdb、flashinfo、seccfg、otp、boot_para、sec1、md1img_a/b、lk_a/b、tee_a/b、scp_a/b、sspm_a/b、spmfw_a/b、gz_a/b、preloader_raw_a/b（dm 设备） |
-| **没有** | recovery 分区（无）、persist、modemst1/2、md1dsp、lk2、tee1(数字命名) |
-| 显示/触摸 | 触摸 IC 未知；CPDAY3 树用 `TW_INPUT_BLACKLIST := "hbtp_vm"`（MTK 虚拟键），骨架保留，待真机试 |
+| SoC | MT6768 / MT6769（k69v1_64），8 核，kernel 4.14.186 |
+| 内存 / 存储 | 6 GiB LPDDR4x / 256 GiB eMMC 5.1 |
+| Android | 11（build `coolpad_CPDAY5_V1.0`） |
+| 分区方案 | A/B + Virtual A/B，dynamic partitions（`super` 8 GiB，组 `main_a` = system/vendor/product） |
+| 活动槽 | `_a`（`ro.boot.slot_suffix=_a`）；slot b 的 system_b 只是 VAB 快照占位 |
+| 屏幕 | 6.52" 720×1560，90Hz，顶部正中挖孔（屏坐标 x≈360，y≈20..70 px） |
+| 电池 | 4900 mAh |
+| boot | header v2，page 2048，base `0x40000000`，kernel 预编译自 stock `boot_a`（`Image.gz` + `dtb.img`） |
+| vendor_boot | 存在但 64 MiB 全 0，未使用（boot header v2 路线） |
+| 缺失的分区 | 无 `recovery`、无 `persist`、无 `fbootlogo`（logo 只有 `logo` 一个 9 MiB 分区） |
 
-## 2. 参考树
+## 仓库结构
 
-| 仓库 | 关系 | 可借鉴的要点 |
-| --- | --- | --- |
-| `rtyutechstudio/android_device_coolpad_CPDAY3-twrp` | 同品牌，MT6769V/CB，Android 11，recovery-as-boot，TWRP 11 已跑通 | ① `BOARD_USES_RECOVERY_AS_BOOT := true` + `TARGET_NO_RECOVERY := true`；② **TWRP 11 在 recovery-as-boot 下会无条件往 cmdline 塞 `twrpfastboot=1` 破坏正常开机** → 必须改 `vendor/twrp/config/BoardConfigTWRP.mk` 加 `TW_NO_FASTBOOT_BOOT` 门控；③ **绝不能加 `androidboot.selinux=permissive`**：stock 内核去掉了 `security_setenforce(false)`，init 会 fatal reboot；④ `recovery/root` 下的 MTK HAL 库（boot-hal 1.1、keymaster、vibrator 等）可直接复用（同平台）；⑤ 完整的 `recovery/root` 目录已复制进本骨架 |
-| `liweep/twrp-p80pro` | droi P80Pro+ 山寨机，**MT6768 k69v1_64**，A/B+dynamic，TWRP 11 | 同 SoC 的 boot 镜像参数：header v2、base 0x40000000 + kernel_offset 0x80000（kernel 0x40080000）、ramdisk 0x47c80000、tags/dtb 0x4bc80000、page 2048、boot 分区 32MiB、cmdline `bootopt=64S3,32N2,64N2 ro.verified.status=verified droi.magic=…`；`TARGET_COPY_OUT_VENDOR := vendor` 防 recovery/root/vendor 冲突；`TW_BRIGHTNESS_PATH` 等 |
-| `idkreally001/twrp_infinix_X689C` | Infinix HOT 10T，MT6768，Android 11，VAB+dynamic，recovery-as-boot | A11 VAB 下的 TWRP 配法：`AB_OTA_UPDATER := true`、`BOARD_USES_RECOVERY_AS_BOOT := true`、`BOARD_BUILD_SYSTEM_ROOT_IMAGE := false`、recovery.fstab 写法 |
+```
+device/coolpad/CPDAY5/
+├── BoardConfig.mk            # 全部实测参数（boot header / 分区 / 屏幕 / TWRP 开关）
+├── AndroidProducts.mk
+├── device.mk · twrp_CPDAY5.mk
+├── recovery.fstab            # CPDAY5 实际分区
+├── prebuilt/
+│   ├── Image.gz              # 从 stock boot_a.bin 提取（sha256 fa65db2e…）
+│   └── dtb.img               # 从 stock boot_a.bin 提取
+└── recovery/root/            # 同平台参考（CPDAY3）的 MTK HAL / init rc / avb 公钥
+ci/
+├── build.sh                  # 云编译脚本：拉源码 → 打补丁 → lunch → mka bootimage → 校验
+└── local_manifest.xml        # 把本设备树挂进 repo sync
+.github/workflows/build-twrp.yml   # push main / 手动触发，产物 artifact: twrp-cpday5-boot
+```
 
-## 3. 与参考机的主要差异（必须核对，不能照抄的地方）
+## 云编译（GitHub Actions）
 
-1. **本机有 `vendor_boot_a/b`（64MB）**，而三个参考机都没有列它。
-   - 先备份 `boot_a` 和 `vendor_boot_a` 用 `magiskboot unpack` 看：boot header 是 v2 还是 v3？
-   - 若 boot 是 v3 且 recovery ramdisk 实际在 vendor_boot，则改为
-     `BOARD_BOOT_HEADER_VERSION := 3` + `BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true`，
-     产物按 `vendor_boot` 刷 —— 一切以 dump 出来的真实结构为准。
-2. **super 组名是 `main_a` / `main_b`**（AOSP 对 A/B 的 main 组会自动加 _a/_b 后缀）。本骨架用 `BOARD_SUPER_PARTITION_GROUPS := main` + `BOARD_MAIN_SIZE`；若编译报组名找不到再按 CPDAY3 写法改成 `main_a` + `BOARD_MAIN_A_*`。
-3. **cmdline**：stock 的 `droi.magic=` 值必须从 dump 的 boot header 里抄（CPDAY3 与 p80pro 的值各不相同，不能互用）。
-4. **屏幕 720×1560**（CPDAY3 是 540×1200、p80pro 未知）。`TW_THEME := portrait_hdpi` 先试，花屏/偏移再调 `TARGET_RECOVERY_PIXEL_FORMAT` / 分辨率。
-5. **slot b 是 VAB 快照占位**：不要拿 `--set-active=b` 当"回退"用（b 槽没完整 system/boot？boot_b 是实的分区 32MB，但 system_b 只有 58MB）。回退靠备份镜像刷回。
+- 触发：push 到 `main`，或 Actions 页手动 `Run workflow`（workflow_dispatch）
+- `ubuntu-22.04` runner，构建在 `ubuntu:20.04` 容器里（镜像先拉 ECR Public，失败回退 Docker Hub，各重试 3 次）
+- 流程（`ci/build.sh`）：
+  1. `repo init -u minimal-manifest-twrp/platform_manifest_twrp_aosp -b twrp-11 --depth=1` + `repo sync`
+  2. 拷 `device/coolpad/CPDAY5` 进源码树
+  3. 打两份补丁（见下面「踩坑」）
+  4. `lunch twrp_CPDAY5-eng` → `mka bootimage`
+  5. 产物补零到 32 MiB，生成 `boot.img.sha256`，并校验 header v2 / cmdline 含 `droi.magic` 且不含 `twrpfastboot=1`
+- 产物：Actions run 页的 artifact **`twrp-cpday5-boot`**（`boot.img` + `boot.img.sha256`，留 30 天）
 
-## 4. 拿到 BROM 备份后要做的 fill-in（TODO）
-
-- [ ] `magiskboot unpack boot_backup.img` → 记下：header version、base、kernel/ramdisk/tags/dtb offsets、cmdline 原文、`dtb` 大小 → 填进 `BoardConfig.mk`。
-- [ ] 把 unzip 出来的 `kernel`（通常 gzip 的 Image.gz）放 `prebuilt/kernel`；dtb 放 `prebuilt/dtb`。
-- [ ] `magiskboot unpack vendor_boot_backup.img` → 确认 vendor_boot 里有没有 recovery ramdisk/是否 GKI 结构。
-- [ ] 确认 `ro.boot.force_normal_boot` 语义（本机 =1 正常开机）和 `fastboot reboot recovery` 是否进 TWRP。
-- [ ] 触摸：进 TWRP 后看触摸是否可用（事件设备/坐标），必要时调整 `TW_INPUT_BLACKLIST` 或加 `touch` 校准。
-- [ ] 亮度路径验证：`/sys/class/leds/lcd-backlight/brightness` 在 CPDAY3 可用，本机若不在换 `/sys/devices/platform/leds-mt65xx/leds/lcd-backlight/brightness`。
-
-## 5. 构建步骤（Ubuntu 20.04/22.04）
+## 本地编译（Ubuntu 20.04/22.04）
 
 ```bash
 mkdir twrp-11 && cd twrp-11
 repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-11
 repo sync -j$(nproc) --force-sync
-cp -r <本目录>/device/coolpad/CPDAY5 device/coolpad/CPDAY5
+cp -a <本仓库>/device/coolpad/CPDAY5 device/coolpad/CPDAY5
 
-# —— 一次性打补丁：TWRP 11 的 twrpfastboot=1 屏蔽（CPDAY3 经验，必须）——
-# 编辑 vendor/twrp/config/BoardConfigTWRP.mk，把无条件追加 twrpfastboot=1 的块改成：
-#   ifeq ($(BOARD_USES_RECOVERY_AS_BOOT),true)
-#     ifneq ($(TW_NO_FASTBOOT_BOOT),true)
-#       ifeq ($(BOARD_BOOT_HEADER_VERSION),3)
-#         GENERIC_KERNEL_CMDLINE += twrpfastboot=1
-#       else
-#         INTERNAL_KERNEL_CMDLINE += twrpfastboot=1
-#       endif
-#     endif
-#   endif
+# 补丁 1：vendor/twrp/config/BoardConfigTWRP.mk
+#   给无条件追加 twrpfastboot=1 的两行包上 ifneq ($(TW_NO_FASTBOOT_BOOT),true) ... endif
+# 补丁 2：bootable/recovery/gui/theme/portrait_hdpi/ui.xml（挖孔屏，5 处替换）
+#   直接照抄 ci/build.sh 里的 python 片段即可
 
 source build/envsetup.sh
 lunch twrp_CPDAY5-eng
-mka bootimage        # 产物 out/target/product/CPDAY5/boot.img （recovery-as-boot）
+mka bootimage        # 产物 out/target/product/CPDAY5/boot.img（recovery-as-boot，32 MiB）
 ```
 
-CI 代替本机编译：参考 `twrp-p80pro/.github/workflows/build-twrp.yml` + `ci/build.sh`（GitHub Actions，Ubuntu 20.04，repo sync 约 1–2h）。
+## 刷入 / 回退
 
-## 6. 刷入前提与回退
-
-- 先决：BROM 解锁（`seccfg unlock`）+ `fastboot --disable-verity --disable-verification flash vbmeta vbmeta_backup.img`（只刷主 vbmeta）。
-- 刷：`fastboot flash boot_a twrp boot.img`（**只动 boot_a，保留 boot_b 的 stock boot**）。
-- 回退：`fastboot flash boot_a boot_backup.img`；或 `fastboot set_active b`（仅当 b 槽可用时，本机 VAB 下慎用）。
-- 变砖兜底：BROM/mtkclient 刷回备份。
-
-## 7. 目录
-
+```bash
+# 前提：bootloader 已解锁（BROM seccfg unlock）；vbmeta 已关闭校验（只刷主 vbmeta）
+fastboot --disable-verity --disable-verification flash vbmeta vbmeta_a.bin
+fastboot flash boot_a boot.img
+fastboot reboot recovery
 ```
-device/coolpad/CPDAY5/
-├── BoardConfig.mk        # 骨架（含待确认注释）
-├── AndroidProducts.mk
-├── device.mk / twrp_CPDAY5.mk
-├── recovery.fstab        # 按 CPDAY5 实际分区写
-└── recovery/root/        # 从 CPDAY3 树复制（同平台 HAL/init rc/avb 公钥）
-    ├── init.recovery.mt6768.rc / init.recovery.usb.rc / ueventd.mt6768.rc
-    ├── first_stage_ramdisk/fstab.mt6768（已按 CPDAY5 分区改写）
-    └── system/etc/{recovery.fstab,twrp.flags,...}
-```
+
+- **只动 `boot_a`**，`boot_b` 保持 stock；进 fastboot 用 `adb reboot bootloader`
+- **回退**：`fastboot flash boot_a boot_a_stock.bin`（原始镜像务必先备份）。**不要用 `fastboot set_active b`** 当回退——本机是 VAB，b 槽只是快照占位
+- 变砖兜底：BROM（mtkclient）刷回全分区备份
+- 往 `boot_a` 刷 TWRP 会顶掉 Magisk 的 patched boot；要 root 需在 TWRP 或修补后再刷回（或之后按 GSI 流程处理）
+
+## 关键配置 / 踩坑记录
+
+1. **`twrpfastboot=1` 必须门控**：TWRP 11 在 `BOARD_USES_RECOVERY_AS_BOOT := true` 时会无条件往 cmdline 塞 `twrpfastboot=1`，破坏正常开机。在 `BoardConfigTWRP.mk` 里用 `TW_NO_FASTBOOT_BOOT := true` 包住（`ci/build.sh` 自动打）。
+2. **绝不能加 `androidboot.selinux=permissive`**：stock 内核去掉了 `security_setenforce(false)`，加 permissive 会在 init 阶段 fatal reboot。
+3. **cmdline 的 `droi.magic` 各机不同**，必须从本机 stock boot header 抄：`bootopt=64S3,32N2,64N2 ro.verified.status=verified droi.magic=26F0E19A8E08DB6B060003967FC0B0E9`（`buildvariant` 由构建系统自动追加，不要手写）。
+4. **boot header v2 + 预编译 kernel/dtb**：`TARGET_FORCE_PREBUILT_KERNEL := true`，`BOARD_MKBOOTIMG_ARGS += --dtb $(TARGET_PREBUILT_DTB)`，`BOARD_INCLUDE_DTB_IN_BOOTIMG :=` 留空。
+5. **super 组名** 是 `main_a`（AOSP 的 A/B 组带 `_a` 后缀）：`BOARD_SUPER_PARTITION_GROUPS := main_a` + `BOARD_MAIN_A_SIZE` / `BOARD_MAIN_A_LIST`。
+6. **亮度 max 是 255**（CPDAY3 是 2047，不能照抄）：`TW_MAX_BRIGHTNESS := 255`，`TW_DEFAULT_BRIGHTNESS := 128`。
+7. **挖孔屏「隐藏刘海」主题改动**（`ci/build.sh` 里对 `portrait_hdpi/ui.xml` 的 5 处替换，实测缩放 x×0.6667 / y×0.8125）：
+   - `status_height` 72 → **96**：顶部色条加高到 ≈78 px，完整盖住挖孔（孔在屏 y 20..70）
+   - `<fill color="#00000030">` → **`#000000`**：色条改纯黑，挖孔与黑条融为一体
+   - `status_centeralign_header_y` 15 → **92**：状态栏文字（CPU 温度 / 时间 / 电量）整体下沉到黑条下面
+   - `row3_header_y` 90 → **128**、`row4_header_y` 168 → **184**：页头标题/副标题下移让位
+   - `header_height` 不动（256），下面所有菜单布局不受影响
+8. **主题内 `TW_STATUS_ICONS_ALIGN := center`** 让状态栏文字走 `status_centeralign_header_y`；如要改回原样，把上述 5 个值还原即可。
+9. **`fb2png` 截图会错位**：fb0 的 `stride` 是 2944（720×4 补齐到 736），不是 2880；要截图得自己按 stride 解码 `/dev/graphics/fb0`。
+
+## 已知限制 / 待办
+
+- [ ] MTP 不可用（`TW_EXCLUDE_DEFAULT_USB_INIT := true` 用的是设备树自带 `init.recovery.usb.rc`），adb / sideload 正常
+- [ ] FBE 解密未做（`TW_INCLUDE_CRYPTO := false`）——本阶段只求能启动 / 能挂 super / 能备份
+- [ ] 后续接 GSI（阶段 4）：刷 GSI 前需把 `boot_a` 换回 stock `boot_a.bin`（或按 GSI 要求处理）
+
+## 参考与致谢
+
+- `rtyutechstudio/android_device_coolpad_CPDAY3-twrp`（同品牌 CPDAY3，recovery-as-boot 的 TWRP 11 实践与 HAL）
+- `liweep/twrp-p80pro`（同 MT6768 k69v1_64 的 boot 镜像参数）
+- `idkreally001/twrp_infinix_X689C`（MT6768 A11 VAB 配法）
+- 源码：`minimal-manifest-twrp/platform_manifest_twrp_aosp`（分支 `twrp-11`）
+
+> 本仓库为个人移植记录，按现状提供，无任何担保；刷机有风险，请自行备份。
