@@ -118,8 +118,8 @@ def sub1(old, new):
 
 sub1('<variable name="status_height" value="72"/>', '<variable name="status_height" value="96"/>')
 sub1('<fill color="#00000030">', '<fill color="#000000">')
-sub1('<variable name="status_centeralign_header_y" value="15"/>', '<variable name="status_centeralign_header_y" value="84"/>')
-sub1('<variable name="row3_header_y" value="90"/>', '<variable name="row3_header_y" value="108"/>')
+sub1('<variable name="status_centeralign_header_y" value="15"/>', '<variable name="status_centeralign_header_y" value="92"/>')
+sub1('<variable name="row3_header_y" value="90"/>', '<variable name="row3_header_y" value="128"/>')
 sub1('<variable name="row4_header_y" value="168"/>', '<variable name="row4_header_y" value="184"/>')
 
 open(p, "w", encoding="utf-8").write(s)
