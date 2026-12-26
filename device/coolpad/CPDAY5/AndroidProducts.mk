@@ -1,0 +1,5 @@
+PRODUCT_MAKEFILES := \
+    $(LOCAL_DIR)/twrp_CPDAY5.mk
+
+COMMON_LUNCH_CHOICES := \
+    twrp_CPDAY5-eng

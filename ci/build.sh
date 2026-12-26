@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+# AOSP envsetup.sh is not nounset-safe (ZSH_VERSION etc.), keep set -u off.
+# Runs inside ubuntu:20.04 container; $GITHUB_WORKSPACE mounted at /workspace.
+# Device tree is at /workspace/device/coolpad/CPDAY5 (checked out from repo root).
+
+SRC=/workspace/src
+DEVICE_SRC=/workspace/device/coolpad/CPDAY5
+DEVICE_DST="$SRC/device/coolpad/CPDAY5"
+
+export DEBIAN_FRONTEND=noninteractive
+export LC_ALL=C
+export ALLOW_MISSING_DEPENDENCIES=true
+
+echo "== disk before =="
+df -h /workspace | tail -1
+
+echo "== installing build dependencies =="
+# GitHub runners sit in Azure; the default archive.ubuntu.com is often
+# throttled to a crawl there, so use the in-cloud mirror.
+sed -i 's|//archive.ubuntu.com|//azure.archive.ubuntu.com|g; s|//security.ubuntu.com|//azure.archive.ubuntu.com|g' /etc/apt/sources.list
+apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=60 update
+PKGS="bc bison build-essential curl flex g++-multilib gcc-multilib git gnupg gperf \
+    imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+    libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop \
+    openjdk-11-jdk-headless pngcrush rsync schedtool squashfs-tools unzip xsltproc zip \
+    zlib1g-dev python3 python-is-python3"
+for attempt in 1 2 3; do
+    apt-get install -y --no-install-recommends --fix-missing \
+        -o Acquire::Retries=5 -o Acquire::http::Timeout=60 $PKGS && break
+    echo "apt install attempt $attempt failed"
+    if [ "$attempt" = 3 ]; then
+        exit 1
+    fi
+    apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=60 update
+done
+
+git config --global user.name "cpday5-ci"
+git config --global user.email "cpday5-ci@localhost"
+git config --global --add safe.directory '*'
+
+echo "== checking device tree =="
+ls -l "$DEVICE_SRC" "$DEVICE_SRC/prebuilt"
+
+echo "== installing repo =="
+curl -fsSL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo \
+    || curl -fsSL --retry 3 https://mirrors.tuna.tsinghua.edu.cn/git/git-repo -o /usr/local/bin/repo
+chmod +x /usr/local/bin/repo
+
+echo "== repo init (minimal-manifest-twrp platform_manifest_twrp_aosp / twrp-11) =="
+mkdir -p "$SRC"
+cd "$SRC"
+repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
+    -b twrp-11 --depth=1
+mkdir -p "$SRC/.repo/local_manifests"
+cp /workspace/ci/local_manifest.xml "$SRC/.repo/local_manifests/"
+
+echo "== repo sync =="
+for i in 1 2 3; do
+    if repo sync -c -j"$(nproc)" --force-sync --no-clone-bundle --no-tags; then
+        break
+    fi
+    echo "repo sync attempt $i failed"
+    if [ "$i" = 3 ]; then
+        exit 1
+    fi
+done
+
+echo "== copying device tree =="
+mkdir -p "$SRC/device/coolpad"
+rm -rf "$DEVICE_DST"
+cp -a "$DEVICE_SRC" "$DEVICE_DST"
+
+echo "== patching vendor/twrp/config/BoardConfigTWRP.mk: gate twrpfastboot=1 behind TW_NO_FASTBOOT_BOOT =="
+# TWRP 11 appends twrpfastboot=1 unconditionally when BOARD_USES_RECOVERY_AS_BOOT=true,
+# which breaks normal boot on this device (CPDAY3 踩坑). Wrap those lines in
+# ifneq ($(TW_NO_FASTBOOT_BOOT),true) ... endif, keeping the same indentation.
+python3 - <<'PYEOF'
+import re, sys
+p = "vendor/twrp/config/BoardConfigTWRP.mk"
+s = open(p, encoding="utf-8").read()
+before = s
+out = []
+for line in s.splitlines(keepends=True):
+    m = re.match(r'^(\s*)(GENERIC_KERNEL_CMDLINE|INTERNAL_KERNEL_CMDLINE)(\s*\+=\s*twrpfastboot=1\s*)$', line)
+    if m:
+        ind = m.group(1)
+        out.append(f"{ind}ifneq ($(TW_NO_FASTBOOT_BOOT),true)\n")
+        out.append(line)
+        out.append(f"{ind}endif\n")
+    else:
+        out.append(line)
+s = "".join(out)
+if s == before:
+    sys.exit("ERROR: twrpfastboot block not found in BoardConfigTWRP.mk (upstream changed?)")
+open(p, "w", encoding="utf-8").write(s)
+print("patched", p)
+PYEOF
+grep -n -B1 -A1 twrpfastboot vendor/twrp/config/BoardConfigTWRP.mk
+
+echo "== building boot.img (recovery-as-boot) =="
+source build/envsetup.sh
+lunch twrp_CPDAY5-eng
+mka bootimage -j"$(nproc)"
+
+OUT="$SRC/out/target/product/CPDAY5"
+ls -l "$OUT/boot.img"
+cp -f "$OUT/boot.img" /workspace/boot.img
+chmod 644 /workspace/boot.img
+# Pad to the full 32 MiB partition so a stale AVB footer from the previous
+# image cannot be read by the bootloader.
+BOOT_PART_SIZE=33554432
+BOOT_SIZE=$(stat -c%s /workspace/boot.img)
+if [ "$BOOT_SIZE" -lt "$BOOT_PART_SIZE" ]; then
+    truncate -s "$BOOT_PART_SIZE" /workspace/boot.img
+fi
+sha256sum /workspace/boot.img | tee /workspace/boot.img.sha256
+
+echo "== verifying produced boot.img header =="
+python3 - <<'PYEOF'
+import struct
+d = open("/workspace/boot.img", "rb").read()
+assert d[:8] == b"ANDROID!", "bad boot magic"
+k = struct.unpack_from("<I", d, 8)[0]
+page = struct.unpack_from("<I", d, 36)[0]
+hv = struct.unpack_from("<I", d, 40)[0]
+cmd = d[64:576].split(b"\0")[0].decode("utf-8", "replace")
+print("kernel_size", k, "header_version", hv, "page_size", page)
+print("cmdline:", cmd)
+assert hv == 2, "header version mismatch"
+assert "droi.magic=26F0E19A8E08DB6B060003967FC0B0E9" in cmd, "missing droi.magic"
+assert "twrpfastboot=1" not in cmd, "twrpfastboot=1 leaked into cmdline (TW_NO_FASTBOOT_BOOT gate failed)"
+PYEOF
+
+echo "== done =="
