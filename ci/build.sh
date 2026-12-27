@@ -210,6 +210,51 @@ print("patched", p)
 PYEOF
 grep -n -E 'y="(396|736|1077|1418)"' bootable/recovery/gui/theme/common/portrait.xml
 
+echo "== patching common portrait.xml: reboot page slot-switch warning (red, 2 lines) =="
+# User request (2026-12-27): under "当前槽位: A" on the reboot page add a red warning.
+# Text is too wide for one line at font_m (20 chars x ~34 px = 680 px), so use the allowed
+# 2-line form (comma dropped), centred, same font as the slot line: style text_m_fail =
+# font_m + %text_fail_color% (#FF0101). Raise the slot line from row17_y (ink 1090..1115)
+# to row16a_y (ink 1064..1089) so the three lines sit evenly between the reboot list
+# (ends 898 px) and the Slot A/B buttons (top 1213 px):
+#   slot ink 1064..1089 | gap 27 | line1 ink 1116..1141 | gap 22 | line2 ink 1163..1188 | gap 25
+# y units: row16a_y = 1302 -> 1058 px, row17a_y = 1366 -> 1110 px, literal 1424 -> 1157 px.
+# (Only the reboot page's block uses row17_y; backup_run's copy uses row18_y.)
+python3 - <<'PYEOF'
+p = "bootable/recovery/gui/theme/common/portrait.xml"
+s = open(p, encoding="utf-8").read()
+
+slot_old = ('\t\t\t<text style="text_m">\n'
+            '\t\t\t\t<condition var1="tw_has_boot_slots" var2="1"/>\n'
+            '\t\t\t\t<placement x="%center_x%" y="%row17_y%" placement="5"/>\n'
+            '\t\t\t\t<text>{@current_boot_slot=Current Slot: %tw_active_slot%}</text>\n'
+            '\t\t\t</text>\n')
+if s.count(slot_old) != 1:
+    raise SystemExit("reboot slot block count %d != 1" % s.count(slot_old))
+
+slot_new = ('\t\t\t<text style="text_m">\n'
+            '\t\t\t\t<condition var1="tw_has_boot_slots" var2="1"/>\n'
+            '\t\t\t\t<placement x="%center_x%" y="%row16a_y%" placement="5"/>\n'
+            '\t\t\t\t<text>{@current_boot_slot=Current Slot: %tw_active_slot%}</text>\n'
+            '\t\t\t</text>\n'
+            '\n'
+            '\t\t\t<text style="text_m_fail">\n'
+            '\t\t\t\t<condition var1="tw_has_boot_slots" var2="1"/>\n'
+            '\t\t\t\t<placement x="%center_x%" y="%row17a_y%" placement="5"/>\n'
+            '\t\t\t\t<text>这个设备应该不需要这个操作</text>\n'
+            '\t\t\t</text>\n'
+            '\n'
+            '\t\t\t<text style="text_m_fail">\n'
+            '\t\t\t\t<condition var1="tw_has_boot_slots" var2="1"/>\n'
+            '\t\t\t\t<placement x="%center_x%" y="1424" placement="5"/>\n'
+            '\t\t\t\t<text>请注意刷机风险</text>\n'
+            '\t\t\t</text>\n')
+s = s.replace(slot_old, slot_new, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("reboot slot warning added")
+PYEOF
+grep -n -E 'text_m_fail|这个设备应该不需要这个操作|请注意刷机风险|row16a_y|y="1424"' bootable/recovery/gui/theme/common/portrait.xml
+
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh
 lunch twrp_CPDAY5-eng
