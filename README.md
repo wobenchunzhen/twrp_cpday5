@@ -19,6 +19,25 @@ MediaTek MT6768/MT6769（k69v1_64）· Android 11 · A/B + Virtual A/B · **reco
 | MTP | ✅ 可用（Windows 识别为便携设备 `CPDAY5`，可浏览 `/data/media/0`；启动日志那行 `E:[MTP] Failed to start usb driver!` 是首次打开 `/dev/mtp_usb` 冲突的假报警，0.8s 后自动重试成功） |
 | data 解密 | ⛔ 未启用（`TW_INCLUDE_CRYPTO := false`，TWRP 里 data 不解密） |
 
+## 下载 / 发布（GitHub Releases）
+
+最新 Release：标签 **`cpday5-twrp-20261227`** —— 对应 Actions run [52094779095](https://github.com/wobenchunzhen/twrp_cpday5/actions/runs/52094779095)（2026-12-27）。
+
+| 资产 | 说明 |
+|---|---|
+| `boot.img` | TWRP 3.7.0_11-0，33,554,432 B（32 MiB），sha256 `e70eb2ca2a50ab25c48c7b180d218b68664946246b9963a381b66a2ac3894789` |
+| `boot.img.sha256` | 上面的 sha256 |
+
+这一版相对上一版（run 52038007089）只改了一件事：**TWRP 在共享存储里的默认文件夹从 `/sdcard/TWRP` 挪到 `/sdcard/Download/TWRP`**（备份/恢复/安装包的默认路径都跟着走）。
+已实测：刷进 `boot_a` → `fastboot reboot recovery` 进 TWRP → 挂载 super 里的 system/product/vendor 改文件 → 刷回 stock boot 正常开机（2026-12-27）。
+
+```bash
+fastboot flash boot_a boot.img
+fastboot reboot recovery
+```
+
+> 只发布实测能开机的版本。skyward（不能开机）和没验证过的 recovery 一律不发 Release。
+
 ## 设备信息
 
 | 项 | 值 |
@@ -113,6 +132,10 @@ fastboot reboot recovery
    - `header_height` 不动（256），下面所有菜单布局不受影响
 8. **主题内 `TW_STATUS_ICONS_ALIGN := center`** 让状态栏文字走 `status_centeralign_header_y`；如要改回原样，把上述 5 个值还原即可。
 9. **`fb2png` 截图会错位**：fb0 的 `stride` 是 2944（720×4 补齐到 736），不是 2880；要截图得自己按 stride 解码 `/dev/graphics/fb0`。
+10. **默认文件夹 `/sdcard/TWRP` → `/sdcard/Download/TWRP`**（`ci/build.sh` 自动打，2026-12-27）：
+    - `variables.h` 的 `TW_RECOVERY_NAME` 改成 `"Download/TWRP"`（默认文件夹 = `"/" + TW_RECOVERY_NAME`）
+    - `partitionmanager.cpp` / `gui/action.cpp` 里两处写死的 `"/TWRP"` 字面量一起改成 `"/Download/TWRP"`
+    - 嵌套目录不能用单层 `mkdir`，改成 `TWFunc::Recursive_Mkdir(...)`（`data.cpp` 的 mkdir 也改成递归，否则 `Download` 不存在时会失败）
 
 ## 已知限制 / 待办
 
