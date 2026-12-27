@@ -255,6 +255,47 @@ print("reboot slot warning added")
 PYEOF
 grep -n -E 'text_m_fail|这个设备应该不需要这个操作|请注意刷机风险|row16a_y|y="1424"' bootable/recovery/gui/theme/common/portrait.xml
 
+echo "== patching TWRP folder: /TWRP -> /Download/TWRP =="
+# User request (2026-12-27): TWRP creates /sdcard/TWRP on the shared storage root; move it to
+# /sdcard/Download/TWRP. TW_DEFAULT_RECOVERY_FOLDER is "/" TW_RECOVERY_NAME (variables.h), so
+# renaming TW_RECOVERY_NAME moves the default folder everywhere it is derived. The two
+# hard-coded "/TWRP" literals and the single-level mkdir() calls are patched too, because a
+# nested folder needs its parent (Download) to exist first.
+python3 - <<'PYEOF'
+def sub1(path, old, new):
+    s = open(path, encoding="utf-8").read()
+    n = s.count(old)
+    if n != 1:
+        raise SystemExit(f"{path}: pattern count {n} != 1 for {old!r}")
+    open(path, "w", encoding="utf-8").write(s.replace(old, new, 1))
+    print("patched", path)
+
+sub1("bootable/recovery/variables.h",
+     '#define TW_RECOVERY_NAME            "TWRP"',
+     '#define TW_RECOVERY_NAME            "Download/TWRP"')
+
+sub1("bootable/recovery/partitionmanager.cpp",
+     '\t\tstring TWRP_Folder = SDCard->Mount_Point + "/TWRP";\n'
+     '\t\tmkdir(TWRP_Folder.c_str(), 0777);',
+     '\t\tstring TWRP_Folder = SDCard->Mount_Point + "/Download/TWRP";\n'
+     '\t\tTWFunc::Recursive_Mkdir(TWRP_Folder);')
+
+sub1("bootable/recovery/gui/action.cpp",
+     '\t\t\t\tStorage_Path += "/TWRP";\n'
+     '\t\t\t\tmkdir(Storage_Path.c_str(), 0777);',
+     '\t\t\t\tStorage_Path += "/Download/TWRP";\n'
+     '\t\t\t\tTWFunc::Recursive_Mkdir(Storage_Path);')
+
+sub1("bootable/recovery/data.cpp",
+     '\tmkdir(mkdir_path, 0777);',
+     '\tTWFunc::Recursive_Mkdir(mkdir_path);')
+PYEOF
+grep -n "TW_RECOVERY_NAME" bootable/recovery/variables.h
+grep -n "Download/TWRP" bootable/recovery/partitionmanager.cpp bootable/recovery/gui/action.cpp || true
+
+# NOTE (build.sh guard): the old /sdcard/TWRP folder must be removed on device before first boot of
+# the new TWRP, otherwise Check_For_TwrpFolder() sees it as a *custom* folder and keeps using /TWRP.
+
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh
 lunch twrp_CPDAY5-eng
