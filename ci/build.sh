@@ -139,12 +139,40 @@ sub1('<variable name="header_height" value="256"/>', '<variable name="header_hei
 # At y=0 the circle sits on screen rows 72..147 and collides with the status text (83..103).
 # y 0 -> 93 shifts it +75.6 px: circle rows 147..221, centre 184 == text block centre
 # (title 153..180, version 196..216 -> 184.5), 44 px below the status row.
-# Third pass: y 93 -> 97 (+3.3 px) so the block top lands at 151, 24 px under the status ink.
+# Third pass: y 93 -> 98 (+4.1 px) so the block top lands at 151, 24 px under the status ink.
+# (97 measured block top 150 -> gap2 23; 98 gives 151 -> 24/24/25 exactly.)
 # Two copies in the page template: busy <image> and home <button>.
 sub1('<image resource="logo"/>\n\t\t\t\t<placement x="0" y="0"/>',
-     '<image resource="logo"/>\n\t\t\t\t<placement x="0" y="97"/>')
+     '<image resource="logo"/>\n\t\t\t\t<placement x="0" y="98"/>')
 sub1('<placement x="0" y="0"/>\n\t\t\t\t<image resource="logo"/>',
-     '<placement x="0" y="97"/>\n\t\t\t\t<image resource="logo"/>')
+     '<placement x="0" y="98"/>\n\t\t\t\t<image resource="logo"/>')
+
+# Pass 5 (2026-12-27): content grid must start below the taller header.
+# header_height grew 256 -> 310, but the content grid still started at row1_y = 256:
+# tabs_backup / tabs_settings (row1_y) and the mount partitionlist (row1a_y) ran into the
+# blue header -- backup/settings subtitle clipped at 208 px, mount list at 234 px, header
+# bottom 250. Shift every grid variable (row*_y, row*_input_y, row_tab_y, tab_y) by +54 so
+# row1_y = 310 = header_height again; header text vars (row*_header_y) stay untouched.
+import re as _re
+
+_shifted = [0]
+
+
+def _bump(_m):
+    _shifted[0] += 1
+    return '<variable name="%s" value="%d"/>' % (_m.group(1), int(_m.group(2)) + 54)
+
+
+s = _re.sub(r'<variable name="((?:row\d+a?_y|row\d+_input_y|row_tab_y|tab_y))" value="(\d+)"/>', _bump, s)
+if _shifted[0] != 54:
+    raise SystemExit(f"row grid shift: matched {_shifted[0]} variables, expected 54")
+print("row grid shifted", _shifted[0], "variables +54")
+
+# mount page: partitionlist was 832 units (676 px) = 9 full rows + a half-cut 10th, leaving
+# 389 px of blank above the row21a buttons. 1298 units = 1054 px = 79 px heading + 15 x 65 px
+# items exactly -> list 278..1332, buttons top 1343 (gap 11 px), no half-cut row.
+sub1('<variable name="partitionlist_mount_height" value="832"/>',
+     '<variable name="partitionlist_mount_height" value="1298"/>')
 
 open(p, "w", encoding="utf-8").write(s)
 print("patched", p)
@@ -157,8 +185,9 @@ echo "== patching common portrait.xml: main menu tile rows to equal gaps =="
 # the shared variables row2a_y / row8_y / row13a_y / row19_y (other pages use them too,
 # so their values in ui.xml stay untouched). Replace the 8 placements only inside the
 # main2 <page> block with literals. Scale: px = unit * 0.8125 + 26 (measured on device).
-# Target tile tops 347 / 624 / 901 / 1178 px -> units 395 / 736 / 1077 / 1418, giving
+# Target tile tops 347 / 624 / 901 / 1178 px -> units 396 / 736 / 1077 / 1418, giving
 # 96 / 95 / 95 / 95 / 96 px gaps between header bottom (251), the 182 px tiles and nav (1456).
+# (row1 unit 395 rendered tile top at 346 -> gaps 95/96/...; 396 gives 347 -> 96/95/95/95/96.)
 python3 - <<'PYEOF'
 p = "bootable/recovery/gui/theme/common/portrait.xml"
 s = open(p, encoding="utf-8").read()
@@ -167,7 +196,7 @@ page_start = s.index('<page name="main2">')
 page_end = s.index('</page>', page_start)
 block = s[page_start:page_end]
 
-for old, new in (("%row2a_y%", "395"), ("%row8_y%", "736"),
+for old, new in (("%row2a_y%", "396"), ("%row8_y%", "736"),
                  ("%row13a_y%", "1077"), ("%row19_y%", "1418")):
     pat = 'y="%s"' % old
     n = block.count(pat)
@@ -179,7 +208,7 @@ s = s[:page_start] + block + s[page_end:]
 open(p, "w", encoding="utf-8").write(s)
 print("patched", p)
 PYEOF
-grep -n -E 'y="(395|736|1077|1418)"' bootable/recovery/gui/theme/common/portrait.xml
+grep -n -E 'y="(396|736|1077|1418)"' bootable/recovery/gui/theme/common/portrait.xml
 
 echo "== building boot.img (recovery-as-boot) =="
 source build/envsetup.sh
